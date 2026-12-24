@@ -534,6 +534,7 @@
   }
 
   .exp-value { font-weight: 500; white-space: nowrap; color: #1e293b; }
+  .exp-value.is-eod { font-style: italic; }
 
   .empty {
     text-align: center; color: var(--muted); font-size: 12px;
@@ -759,7 +760,7 @@
   table.pic-table th { background: #e2e8f0; font-weight: 700; }
   table.pic-table td { height: 24px; }
 
-  /* ============ THERMAL LABEL ============ */
+  /* ============ THERMAL LABEL (2in x 1in) ============ */
   #thermalLabelView { display: none; }
   .thermal-label-wrap {
     display: flex;
@@ -778,24 +779,37 @@
     justify-content: center;
     align-items: center;
     text-align: center;
-    padding: 0.15cm;
+    padding: 0.5cm;
     font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif;
-    font-weight: 900;
+    font-weight: 700;
     color: #000;
-    line-height: 1.15;
+    line-height: 1.25;
     box-sizing: border-box;
     overflow: hidden;
   }
   .thermal-label-box .tl-name {
     font-size: 10pt;
-    letter-spacing: 0.2px;
-    margin-bottom: 0.1cm;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+    margin-bottom: 0.08cm;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
   }
-  .thermal-label-box .tl-line { font-size: 10pt; white-space: nowrap; }
+  .thermal-label-box .tl-line {
+    font-size: 10pt;
+    font-weight: 700;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .thermal-label-box.is-ouast .tl-line {
+    font-size: 8pt;
+  }
+  .thermal-label-box .tl-eod {
+    font-style: italic;
+    font-weight: 700;
+  }
 
   .print-label-btn {
     background: transparent;
@@ -821,6 +835,10 @@
 
   /* ============ PRINT RULES ============ */
   @media print {
+    * {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     body:not(.printing-thermal-label) {
       page: checklistPage;
       background: #fff;
@@ -908,8 +926,6 @@
       page-break-after: avoid;
       page-break-inside: avoid;
     }
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
 
   /* ============ FLOATING ACTIONS ============ */
@@ -1069,7 +1085,6 @@
   }
   #picModal .modal-close:hover, #alarmModal .modal-close:hover { background: #f1f5f9 !important; }
 
-  /* Perbaikan layout vertikal terpisah agar tidak bertumpuk/berantakan */
   #picModal .modal-body {
     padding: 16px 18px !important;
     display: flex !important;
@@ -1222,7 +1237,7 @@
           <span>F34V Chatime AZKO Kios Batoh</span>
         </div>
         <h1 id="brandTitle">CHECKLIST LABELLING CHATIME</h1>
-        <p id="brandSub">Perhitungan expired & sinkronisasi cloud realtime</p>
+        <p id="brandSub">Perhitungan expired &amp; sinkronisasi cloud realtime</p>
       </div>
     </div>
     <div class="head-actions">
@@ -1367,7 +1382,7 @@
       <p class="footer-note">Perubahan artikel tersimpan otomatis dan langsung muncul di tab terkait.</p>
     </div>
 
-    <p class="footer-note">Data tersimpan otomatis & tersinkronisasi dengan Google Sheets Kios Batoh.</p>
+    <p class="footer-note">Data tersimpan otomatis &amp; tersinkronisasi dengan Google Sheets Kios Batoh.</p>
   </div>
 
   <div id="printView"></div>
@@ -1385,7 +1400,7 @@
 <div id="picModal" class="modal-overlay">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>👥 Kelola & Tambah PIC Toko</h3>
+      <h3>👥 Kelola &amp; Tambah PIC Toko</h3>
       <button id="closePicModal" class="modal-close">✕</button>
     </div>
     <form id="picForm" class="modal-body">
@@ -1425,7 +1440,7 @@
       <!-- Item expired dinamis -->
     </div>
     <div class="modal-actions">
-      <button type="button" id="alarmOkBtn" class="btn primary" style="background:#b91c1c; border-color:#b91c1c;">Mengerti & Tutup</button>
+      <button type="button" id="alarmOkBtn" class="btn primary" style="background:#b91c1c; border-color:#b91c1c;">Mengerti &amp; Tutup</button>
     </div>
   </div>
 </div>
@@ -1434,7 +1449,7 @@
 
 <script>
 /* =========================================================
-   CHECKLIST LABELLING - DENGAN ALARM EXPIRED OTOMATIS
+   CHECKLIST LABELLING - DENGAN STIKER THERMAL & LOGIKA EOD
    ========================================================= */
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbx0EnrBIKR2OJTElE0u0V3uEPeU_JSt2ToyfexrRbpoCwSEvYhokzQkQvOh-q_ErWC3/exec';
@@ -1472,8 +1487,28 @@ let counters = {
   ouast:     { all: 0, danger: 0, warn: 0, ok: 0, checked: 0 }
 };
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function slugify(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
+
+function isEodExp(expStr) {
+  const s = String(expStr || '').trim().toUpperCase();
+  return /E\.?O\.?D\.?/.test(s) || /END\s+OF+\s+(?:THE\s+)?DAY/.test(s) || /CLOSING/.test(s);
+}
+
+function shortenLabelName(name, maxLen = 20) {
+  const clean = String(name || '').trim();
+  if (clean.length <= maxLen) return clean;
+  return clean.slice(0, maxLen - 2).trimEnd() + '..';
 }
 
 function parseExp(expStr) {
@@ -1484,6 +1519,11 @@ function parseExp(expStr) {
 }
 
 function totalMs(expStr, prodDate) {
+  if (isEodExp(expStr) && prodDate) {
+    const eod = new Date(prodDate.getTime());
+    eod.setHours(23, 59, 59, 999);
+    return Math.max(1, eod - prodDate);
+  }
   const { amount, unit } = parseExp(expStr);
   if (unit === 'JAM') return amount * 3600000;
   if (unit === 'BULAN') {
@@ -1499,6 +1539,11 @@ function totalMs(expStr, prodDate) {
 
 function addExp(prodDate, expStr) {
   if (!prodDate) return null;
+  if (isEodExp(expStr)) {
+    const eod = new Date(prodDate.getTime());
+    eod.setHours(23, 59, 59, 999);
+    return eod;
+  }
   const { amount, unit } = parseExp(expStr);
   const d = new Date(prodDate.getTime());
   if (unit === 'JAM') d.setHours(d.getHours() + amount);
@@ -1539,6 +1584,18 @@ function fmtDatePrint(d, withTime) {
     out += ` / ${hh}:${mi}`;
   }
   return out;
+}
+
+function fmtLabelDate(d, withTime) {
+  if (!d) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(d.getFullYear());
+  const dateStr = `${dd} · ${mm} · ${yyyy}`;
+  if (!withTime) return dateStr;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}.${mi} / ${dateStr}`;
 }
 
 function isoToHuman(isoStr) {
@@ -1823,7 +1880,10 @@ function render(cat) {
   items.forEach(([name, exp]) => {
     const id = slugify(name);
     const st = readItemState(cat, id);
+    const isOuast = cat === 'ouast';
+    const isEod = isEodExp(exp);
     const isJam = parseExp(exp).unit === 'JAM';
+    const showTime = isOuast || isJam || isEod;
     const prodDate = buildProdDate(st.prodDate, st.prodTime);
     const { status, pctRemaining, expDate } = computeStatus(prodDate, exp);
 
@@ -1834,7 +1894,7 @@ function render(cat) {
     if (status === 'danger') tr.classList.add('is-expired');
     if (st.checked) tr.classList.add('is-checked');
 
-    const dtInputs = isJam
+    const dtInputs = showTime
       ? `<div class="dt-inputs">
            <input type="date" class="prod-input" data-cat="${cat}" data-id="${id}" data-part="date" value="${st.prodDate}">
            <input type="time" class="prod-input" data-cat="${cat}" data-id="${id}" data-part="time" value="${st.prodTime}">
@@ -1843,12 +1903,16 @@ function render(cat) {
            <input type="date" class="prod-input" data-cat="${cat}" data-id="${id}" data-part="date" value="${st.prodDate}">
          </div>`;
 
+    const expDisplay = isEod && prodDate
+      ? `<span class="exp-value is-eod">End Off the day</span>`
+      : `<span class="exp-value">${expDate ? fmtDateHuman(expDate, isOuast || isJam, ' / ') : '-'}</span>`;
+
     tr.innerHTML = `
       <td class="status-strip ${status}"></td>
-      <td class="col-left"><span class="item-name">${name}</span></td>
-      <td class="col-left"><span class="item-shelf">${exp}</span></td>
+      <td class="col-left"><span class="item-name">${escapeHtml(name)}</span></td>
+      <td class="col-left"><span class="item-shelf">${escapeHtml(exp)}</span></td>
       <td class="col-center">${dtInputs}</td>
-      <td class="col-center"><span class="exp-value">${expDate ? fmtDateHuman(expDate, isJam, ' / ') : '-'}</span></td>
+      <td class="col-center">${expDisplay}</td>
       <td class="col-center">
         <span class="badge ${status}">${statusLabel[status]}</span>
         ${pctNote}
@@ -1913,7 +1977,7 @@ function checkExpiredAndTriggerAlarm() {
         expiredItems.push({
           name,
           category: cat === 'labelling' ? 'Chatime' : 'OUAST',
-          expDate: expDate ? fmtDateHuman(expDate, true, ' jam ') : '-'
+          expDate: isEodExp(exp) ? 'End Off the day' : (expDate ? fmtDateHuman(expDate, true, ' jam ') : '-')
         });
       }
     });
@@ -1934,8 +1998,8 @@ function openAlarmModal(items) {
     row.className = 'alarm-item-row';
     row.innerHTML = `
       <div class="alarm-item-info">
-        <span class="alarm-item-name">⚠️ ${it.name}</span>
-        <span class="alarm-item-sub">Kategori: <strong>${it.category}</strong> | Exp: ${it.expDate}</span>
+        <span class="alarm-item-name">⚠️ ${escapeHtml(it.name)}</span>
+        <span class="alarm-item-sub">Kategori: <strong>${escapeHtml(it.category)}</strong> | Exp: ${escapeHtml(it.expDate)}</span>
       </div>
       <span style="font-size:10px; font-weight:700; background:#fef2f2; color:#b91c1c; padding:2px 6px; border-radius:4px; border:1px solid #fca5a5;">EXPIRED</span>
     `;
@@ -2070,8 +2134,8 @@ function renderArtikelTable() {
 
     tr.innerHTML = `
       <td style="text-align:center;cursor:move;color:var(--muted);font-weight:700;">${displayIdx + 1}</td>
-      <td><input type="text" class="art-name" data-idx="${origIdx}" value="${String(itemObj.name).replace(/"/g,'&quot;')}"></td>
-      <td><input type="text" class="art-exp" data-idx="${origIdx}" value="${String(itemObj.exp).replace(/"/g,'&quot;')}"></td>
+      <td><input type="text" class="art-name" data-idx="${origIdx}" value="${escapeHtml(itemObj.name)}"></td>
+      <td><input type="text" class="art-exp" data-idx="${origIdx}" value="${escapeHtml(itemObj.exp)}"></td>
       <td>
         <div class="actions">
           <button class="move-up" data-idx="${origIdx}" ${isFirst ? 'disabled style="opacity:0.3;cursor:default;"' : ''} title="Pindah 1 ke atas">▲</button>
@@ -2418,19 +2482,26 @@ function buildThermalLabelHTML(cat, id) {
   const st = readItemState(cat, id);
   if (!st.prodDate) return null;
 
+  const isOuast = cat === 'ouast';
+  const isEod = isEodExp(exp);
+  const isJam = parseExp(exp).unit === 'JAM';
+
+  const showTimeProd = isOuast || isJam || (isEod && Boolean(st.prodTime));
+  const showTimeExp = isOuast || isJam;
+
   const prodDate = buildProdDate(st.prodDate, st.prodTime);
   const { expDate } = computeStatus(prodDate, exp);
-  const O = fmtDatePrint(prodDate, false);
-  const E = expDate ? fmtDatePrint(expDate, false) : '- · - · -';
 
-  let nameStyle = '';
-  if (name.length > 20) nameStyle = 'font-size:8pt;';
-  else if (name.length > 14) nameStyle = 'font-size:9pt;';
+  const displayName = shortenLabelName(name, 20);
+  const O = fmtLabelDate(prodDate, showTimeProd);
+  const E = isEod
+    ? '<span class="tl-eod">End Off the day</span>'
+    : (expDate ? fmtLabelDate(expDate, showTimeExp) : '- · - · -');
 
   return `
     <div class="thermal-label-wrap">
-      <div class="thermal-label-box">
-        <div class="tl-name" style="${nameStyle}">${name}</div>
+      <div class="thermal-label-box${isOuast ? ' is-ouast' : ''}">
+        <div class="tl-name">${escapeHtml(displayName)}</div>
         <div class="tl-line">O : ${O}</div>
         <div class="tl-line">E : ${E}</div>
       </div>
@@ -2438,6 +2509,16 @@ function buildThermalLabelHTML(cat, id) {
 }
 
 let currentLabelCtx = { cat: null, id: null };
+
+function cleanupThermalLabelView() {
+  const labelView = document.getElementById('thermalLabelView');
+  document.body.classList.remove('printing-thermal-label');
+  if (labelView) {
+    labelView.style.display = 'none';
+    labelView.innerHTML = '';
+  }
+  currentLabelCtx = { cat: null, id: null };
+}
 
 function openThermalLabelView(cat, id) {
   const html = buildThermalLabelHTML(cat, id);
@@ -2447,24 +2528,26 @@ function openThermalLabelView(cat, id) {
   labelView.innerHTML = html;
   labelView.style.display = 'block';
   document.body.classList.add('printing-thermal-label');
+
+  let cleaned = false;
+  const done = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener('afterprint', done);
+    cleanupThermalLabelView();
+  };
+  window.addEventListener('afterprint', done);
+
   setTimeout(() => {
     window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-thermal-label');
-      labelView.style.display = 'none';
-      labelView.innerHTML = '';
-      currentLabelCtx = { cat: null, id: null };
-    }, 500);
+    setTimeout(done, 1200);
   }, 100);
 }
 
 function closeThermalLabelView() {
   const mainView = document.getElementById('mainView');
-  const labelView = document.getElementById('thermalLabelView');
-  labelView.style.display = 'none';
-  labelView.innerHTML = '';
-  mainView.style.display = 'block';
-  currentLabelCtx = { cat: null, id: null };
+  cleanupThermalLabelView();
+  if (mainView) mainView.style.display = 'block';
 }
 
 /* ============ PRINT VIEW ============ */
@@ -2476,15 +2559,20 @@ function buildPrintDualPage() {
     return items.map(([name, exp]) => {
       const id = slugify(name);
       const st = readItemState(cat, id);
+      const isOuast = cat === 'ouast';
+      const isEod = isEodExp(exp);
       const isJam = parseExp(exp).unit === 'JAM';
       const prodDate = buildProdDate(st.prodDate, st.prodTime);
       const { expDate } = computeStatus(prodDate, exp);
+      const expText = isEod && prodDate
+        ? '<i>End Off the day</i>'
+        : (expDate ? fmtDatePrint(expDate, isOuast || isJam) : '');
       return `
         <tr>
-          <td class="col-nama">${name}</td>
-          <td class="center">${exp}</td>
-          <td class="center">${prodDate ? fmtDatePrint(prodDate, isJam) : ''}</td>
-          <td class="center">${expDate ? fmtDatePrint(expDate, isJam) : ''}</td>
+          <td class="col-nama">${escapeHtml(name)}</td>
+          <td class="center">${escapeHtml(exp)}</td>
+          <td class="center">${prodDate ? fmtDatePrint(prodDate, isOuast || isJam) : ''}</td>
+          <td class="center">${expText}</td>
           <td class="center">${st.checked ? '✓' : ''}</td>
         </tr>`;
     }).join('');
@@ -2507,7 +2595,7 @@ function buildPrintDualPage() {
   return `
     <div class="print-page print-dual">
       <div class="print-dual-header">
-        <div class="print-tanggal">Tanggal : ${tanggalStr}</div>
+        <div class="print-tanggal">Tanggal : ${escapeHtml(tanggalStr)}</div>
         <table class="pic-table">
           <thead>
             <tr><th colspan="2">PIC TOKO</th></tr>
@@ -2515,8 +2603,8 @@ function buildPrintDualPage() {
           </thead>
           <tbody>
             <tr>
-              <td>${adaData ? (state.meta.picOpening || '') : ''}</td>
-              <td>${adaData ? (state.meta.picClosing || '') : ''}</td>
+              <td>${adaData ? escapeHtml(state.meta.picOpening || '') : ''}</td>
+              <td>${adaData ? escapeHtml(state.meta.picClosing || '') : ''}</td>
             </tr>
           </tbody>
         </table>
@@ -2717,7 +2805,7 @@ function renderPicDropdowns() {
     if (!sel) return;
     const current = sel.value;
     sel.innerHTML = '<option value="">- pilih -</option>' +
-      PIC_LIST.map(p => `<option value="${p}">${p}</option>`).join('');
+      PIC_LIST.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
     if (PIC_LIST.includes(current)) sel.value = current;
   });
 }
@@ -2736,7 +2824,7 @@ function renderPicModalList() {
     row.innerHTML = `
       <span class="grip">⠿</span>
       <span class="num">${idx + 1}.</span>
-      <span class="pic-text" title="${p}">${p}</span>
+      <span class="pic-text" title="${escapeHtml(p)}">${escapeHtml(p)}</span>
       <div class="row-btns">
         <button data-act="up" ${idx === 0 ? 'disabled' : ''} title="Naik">▲</button>
         <button data-act="down" ${idx === PIC_LIST.length - 1 ? 'disabled' : ''} title="Turun">▼</button>
